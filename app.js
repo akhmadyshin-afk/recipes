@@ -32,51 +32,61 @@
     return { r, m, total, pct: total ? m / total : 0, missing };
   }
 
-  // ------- подбор рецептов: максимально использовать выбранные продукты -------
-  function jac(A, B) {
+  // ------- подбор по категориям (супы, вторые, салаты, закуски) -------
+  function setJac(A, B) {
     let inter = 0;
     for (const x of A) if (B.has(x)) inter++;
     const uni = A.size + B.size - inter;
     return uni ? inter / uni : 1;
   }
 
-  // Берём до 10 лучших, но не даём списку состоять из почти одинаковых блюд
-  function diversify(pool, maxN) {
-    const out = [], sets = [];
-    for (const x of pool) {
-      if (out.length >= maxN) break;
-      const s = new Set(x.r.ings.map((i) => i.id));
-      if (sets.every((t) => jac(s, t) < 0.86)) { out.push(x); sets.push(s); }
+  const COURSES = [
+    { id: 'soup', title: 'Супы', emoji: '🍲' },
+    { id: 'main', title: 'Вторые блюда', emoji: '🍽' },
+    { id: 'salad', title: 'Салаты', emoji: '🥗' },
+    { id: 'snack', title: 'Закуски', emoji: '🥪' },
+  ];
+  const STOPW = new Set(['с', 'со', 'и', 'из', 'в', 'на', 'по', 'для', 'под', 'суп', 'салат', 'закуска', 'рецепт']);
+  function titleTokens(t) {
+    return new Set(String(t).toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/).filter((w) => w.length > 2 && !STOPW.has(w)));
+  }
+  function courseOf(r) {
+    if (r.course) return r.course;
+    const t = r.title.toLowerCase().replace(/ё/g, 'е');
+    if (t.includes('суп') || /(^|[^а-я])уха([^а-я]|$)/.test(t) || t.includes('рассольник') || /(^|[^а-я])щи([^а-я]|$)/.test(t) || t.includes('солянк') || t.includes('окрошк') || t.includes('борщ')) return 'soup';
+    if (t.includes('салат') || t.includes('винегрет')) return 'salad';
+    if (r.kind === 'snack') return 'snack';
+    return 'main';
+  }
+
+  // До 8 блюд категории; блюда должны заметно отличаться и составом, и названием
+  function pickGroup(pool, maxN) {
+    if (!pool.length) return [];
+    const items = pool.map((x) => ({ x, ing: new Set(x.r.ings.map((i) => i.id)), tok: titleTokens(x.r.title) }));
+    let last = [];
+    for (const thr of [0.5, 0.6, 0.7, 0.8, 1.01]) {
+      const picked = [];
+      for (const c of items) {
+        if (picked.length >= maxN) break;
+        if (picked.some((p) => p.x.r.id === c.x.r.id)) continue;
+        const ok = thr > 1 || picked.every((p) => Math.max(setJac(c.ing, p.ing), setJac(c.tok, p.tok)) < thr);
+        if (ok) picked.push(c);
+      }
+      last = picked;
+      if (picked.length >= maxN) break;
     }
-    return out;
+    return last.map((c) => c.x);
   }
 
   function pickRecipes() {
-    const all = DATA.recipes.map(match).map((x) => ({ ...x, extra: x.r.ings.length - x.m }));
-
-    if (sel.size === 1) {
-      // один продукт: 10 блюд с ним — сначала основные, потом закуски; меньше всего докупать
-      const hit = all.filter((x) => x.m > 0).sort((a, b) =>
-        (a.r.kind === 'main' ? 0 : 1) - (b.r.kind === 'main' ? 0 : 1) ||
-        a.extra - b.extra || a.r.time - b.r.time || a.r.title.localeCompare(b.r.title, 'ru'));
-      return { list: hit.slice(0, 10) };
-    }
-
     const byScore = (a, b) => b.m - a.m || a.extra - b.extra || a.r.time - b.r.time || a.r.title.localeCompare(b.r.title, 'ru');
-    const mains = all.filter((x) => x.r.kind === 'main' && x.m > 0).sort(byScore);
-    const base = mains.length ? mains : all.filter((x) => x.r.kind === 'main').sort((a, b) => a.extra - b.extra || a.r.time - b.r.time);
-    // берём лучше всего подходящие, но не даём списку состоять из почти одинаковых блюд
-    const picked = [], sets = [];
-    for (const x of base) {
-      if (picked.length >= 10) break;
-      const st = new Set(x.r.ings.map((i) => i.id));
-      if (sets.every((t) => jac(st, t) < 0.86)) { picked.push(x); sets.push(st); }
+    const all = DATA.recipes.map((r) => { const x = match(r); x.extra = r.ings.length - x.m; return x; });
+    const groups = {};
+    for (const cat of COURSES) {
+      const pool = all.filter((x) => courseOf(x.r) === cat.id && x.m > 0).sort(byScore);
+      groups[cat.id] = pickGroup(pool, 8);
     }
-    for (const x of base) {
-      if (picked.length >= 10) break;
-      if (!picked.some((y) => y.r.id === x.r.id)) picked.push(x);
-    }
-    return { list: picked };
+    return groups;
   }
 
   // ------- салаты и закуски из остатков -------
@@ -128,7 +138,7 @@
     app.innerHTML = `
       <div class="kicker">Мой холодильник</div>
       <h1>Что у нас есть?</h1>
-      <p class="lead">Отметьте продукты (можно даже один) — подберём 10 рецептов, которые максимально их используют. Знаком + покажем, что нужно докупить. А из оставшихся продуктов предложим салаты и закуски.</p>
+      <p class="lead">Отметьте продукты (можно даже один) — покажем супы, вторые блюда, салаты и закуски: в каждой категории до 8 разных блюд. Знаком + отметим, что нужно докупить.</p>
       <div class="searchbox"><input id="search" type="search" placeholder="Найти продукт…" value="${esc(q)}" autocomplete="off"></div>
       <div id="cats">${catalogHtml()}</div>
       <p class="basics" style="margin-top:10px">Соль, перец, сахар и воду считаем всегда имеющимися на кухне — отмечать их не нужно.</p>
@@ -186,19 +196,27 @@
         <a class="btn" href="#/" style="display:inline-block;text-decoration:none">Выбрать продукты</a>`;
       return;
     }
-    const { list } = pickRecipes();
-    const best = list[0];
+    const groups = pickRecipes();
     const single = sel.size === 1;
     const singleName = single ? [...sel].map((id) => { for (const c of DATA.products) for (const p of c.items) if (p.id === id) return p.name; return id; })[0] : '';
+    const shown = COURSES.reduce((n, c) => n + groups[c.id].length, 0);
 
-    let html = `<div class="toprow"><a class="back" href="#/" title="Изменить продукты">←</a><span class="pill">${nProducts(sel.size)} · ${list.length} ${plural(list.length, 'рецепт', 'рецепта', 'рецептов')}</span></div>
+    let html = `<div class="toprow"><a class="back" href="#/" title="Изменить продукты">←</a><span class="pill">${nProducts(sel.size)} · ${shown} ${plural(shown, 'блюдо', 'блюда', 'блюд')}</span></div>
       <div class="kicker">Подбор</div>
       <h1>Вот что можно приготовить</h1>
-      <p class="sub">${single ? `Выбран продукт «${esc(singleName)}». Вот 10 блюд с ним — от самых простых. ` : '10 блюд, которые максимально используют ваши продукты. '}Знак <b>+</b> — то, что нужно докупить.</p>`;
+      <p class="sub">${single ? `Выбран продукт «${esc(singleName)}». ` : ''}Блюда разбиты по категориям; внутри каждой — максимально непохожие друг на друга. Знак <b>+</b> — то, что нужно докупить.</p>`;
 
-    for (const x of list) {
-      const miss = x.missing.map((i) => i.name);
-      html += `<a class="rcard" href="#/recipe/${x.r.id}">
+    for (const c of COURSES) {
+      const items = groups[c.id];
+      if (!items.length) {
+        html += `<div class="remhead">${c.emoji} ${c.title} <small>0</small></div>
+          <p class="lead" style="margin:0 0 6px">В этой категории блюд из выбранных продуктов не нашлось.</p>`;
+        continue;
+      }
+      html += `<div class="remhead">${c.emoji} ${c.title} <small>${items.length} ${plural(items.length, 'блюдо', 'блюда', 'блюд')}</small></div>`;
+      for (const x of items) {
+        const miss = x.missing.map((i) => i.name);
+        html += `<a class="rcard" href="#/recipe/${x.r.id}">
         <img src="${x.r.img}" alt="" loading="lazy">
         <div class="rinfo">
           <div class="rname">${esc(x.r.title)}</div>
@@ -206,27 +224,7 @@
         </div>
         <div class="match">${x.m}/${x.total}<small>${x.total === 1 ? 'ваш продукт' : 'ваших продуктов'}</small></div>
       </a>`;
-    }
-
-    // Остатки после лучшего рецепта → салаты и закуски
-    const usedByBest = new Set(best.r.ings.map((i) => i.id));
-    const left = new Set([...sel].filter((id) => !usedByBest.has(id)));
-    leftSetGlobal = left;
-
-    if (left.size) {
-      const snacks = snacksFor(left, 10);
-      const names = [...left].map((id) => { for (const c of DATA.products) for (const p of c.items) if (p.id === id) return p.name; return id; });
-      html += `<div class="remhead">Из остатков — салаты и закуски <small>${snacks.length} ${plural(snacks.length, 'шт.', 'шт.', 'шт.')}</small></div>
-        <div class="leftchips">${names.map((n) => `<span class="lchip">${esc(n)}</span>`).join('')}</div>`;
-      if (snacks.length) {
-        html += '<div class="rems">' + snacks.map((x) => remCard(x, left.size)).join('') + '</div>';
-      } else {
-        html += '<p class="lead">Из этих остатков простых закусок не нашлось — но они отлично пойдут к любому блюду.</p>';
       }
-    } else if (single) {
-      html += `<div class="note">Показаны 10 блюд с выбранным продуктом. Откройте любое — ингредиенты, которых нет дома, отмечены знаком +, их можно докупить.</div>`;
-    } else {
-      html += `<div class="note">Лучший рецепт использует все выбранные продукты — ничего не остаётся 🎉</div>`;
     }
     html += `<div class="detail-actions"><a class="btn ghost" href="#/" style="text-decoration:none">← Изменить продукты</a></div>`;
     app.innerHTML = html;
@@ -247,7 +245,7 @@
         <img src="${r.img}" alt="${esc(r.title)}">
       </div>
       <div class="dbody">
-        <div class="kicker">${isSnack ? 'Закуска' : 'Рецепт'}</div>
+        <div class="kicker">${{ soup: 'Суп', main: 'Второе блюдо', salad: 'Салат', snack: 'Закуска' }[courseOf(r)] || 'Рецепт'}</div>
         <h1>${esc(r.title)}</h1>
         <div class="dmeta">
           <span class="dtag">⏱ ${r.time} мин</span>
@@ -307,16 +305,16 @@
         <p>Приложение помогает приготовить что-то из продуктов, которые уже есть дома.</p>
         <h2>1. Отметьте продукты</h2>
         <p>Обычные продукты из магазина: молочные, мясо и птица, рыба, мучные изделия, масло, овощи и зелень, фрукты, ягоды, крупы, яйца, консервы, соусы. Соль, перец, сахар и воду считаем всегда имеющимися. Никакой экзотики.</p>
-        <h2>2. Получите 10 рецептов</h2>
-        <p>Показываем 10 блюд, которые максимально используют ваши продукты: сначала те, что используют больше выбранного и требуют меньше докупать. У каждого рецепта — фото, список продуктов и пошаговая инструкция с картинками. Знаком <b>+</b> отмечено, что нужно докупить.</p>
+        <h2>2. Подборка по категориям</h2>
+        <p>Показываем до 8 блюд в каждой категории: супы, вторые блюда, салаты и закуски. Внутри категории блюда подбираются максимально непохожими — сравниваем состав и название, поэтому один и тот же суп с заменой одного ингредиента в список не попадёт, если есть другие варианты. Сначала идут блюда, где больше ваших продуктов и меньше нужно докупать.</p>
         <h2>3. Можно выбрать даже один продукт</h2>
-        <p>Например, только креветки — покажем 10 блюд с ними и подскажем, что добавить (знак +), чтобы приготовить.</p>
-        <h2>4. Используйте остатки</h2>
-        <p>Продукты, которые не вошли в лучшее блюдо, — это «остатки». Из них подбираем до 10 салатов и закусок, чтобы максимально всё использовать.</p>
+        <p>Например, только креветки — покажем, что из них приготовить (супы, вторые, салаты, закуски — что найдётся), а знаком <b>+</b> отметим, что нужно докупить.</p>
+        <h2>4. Знак «+»</h2>
+        <p>В карточке блюда после знака + перечислены продукты, которых нет в вашем списке. На странице рецепта они отмечены + в списке ингредиентов — их можно докупить и приготовить блюдо.</p>
         <h2>Подбор</h2>
-        <p>Сначала — блюда, где больше всего ваших продуктов; при равенстве — те, для которых меньше докупать. Порога в 70% больше нет: подборка всегда из 10 рецептов.</p>
+        <p>Сначала — блюда, где больше всего ваших продуктов; при равенстве — те, для которых меньше докупать. Порога в 70% нет.</p>
         <h2>Данные</h2>
-        <p>В приложении ${DATA.recipes.length} рецептов и закусок (из них ${DATA.recipes.filter((r) => r.kind === 'snack').length} салатов и закусок) и ${DATA.products.reduce((s, c) => s + c.items.length, 0)} продуктов. Фото блюд и действий — настоящие, из открытых источников в интернете; у каждого шага — подсказка-картинка, как резать, жарить или варить. Всё работает локально, без интернета; выбор продуктов сохраняется в браузере.</p>
+        <p>В приложении ${DATA.recipes.length} рецептов (супов — ${DATA.recipes.filter((r) => courseOf(r) === 'soup').length}, вторых — ${DATA.recipes.filter((r) => courseOf(r) === 'main').length}, салатов — ${DATA.recipes.filter((r) => courseOf(r) === 'salad').length}, закусок — ${DATA.recipes.filter((r) => courseOf(r) === 'snack').length}) и ${DATA.products.reduce((s, c) => s + c.items.length, 0)} продуктов. Фото блюд и действий — настоящие, из открытых источников в интернете; у каждого шага — подсказка-картинка, как резать, жарить или варить. Всё работает локально, без интернета; выбор продуктов сохраняется в браузере.</p>
       </div>`;
   }
 
