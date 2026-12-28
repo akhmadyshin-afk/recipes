@@ -1,0 +1,174 @@
+/* «Что приготовить?» — дизайн A «Тетрадь» */
+:root{
+  --paper:#F6EFE0; --paper2:#FFFBF1; --ink:#2A2A22; --muted:#6C6350; --line:#E4D8C2;
+  --green:#3E5C3A; --green-soft:#E4EADB; --red:#9E3B33; --must:#C9973F; --cream:#FBF7EC;
+  --shadow:0 10px 26px rgba(90,70,35,.10);
+  --serif:"Caladea","Georgia","Times New Roman",serif;
+  --sans:"Open Sans","Segoe UI","Noto Sans",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; color:var(--ink); font-family:var(--sans); font-size:16px; line-height:1.45;
+  background-color:var(--paper);
+  background-image:linear-gradient(rgba(62,92,58,.05) 1px, transparent 1px);
+  background-size:100% 30px;
+  min-height:100vh; display:flex; flex-direction:column;
+}
+a{color:var(--green)}
+.topbar{
+  display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
+  max-width:980px; width:100%; margin:0 auto; padding:16px 18px 6px;
+}
+.brand{font-family:var(--serif); font-weight:700; font-size:22px; text-decoration:none; color:var(--ink); line-height:1.1}
+.brand span{display:block; font-family:var(--sans); font-weight:400; font-size:12px; color:var(--muted); margin-top:2px}
+.topbar nav{display:flex; gap:6px}
+.topbar nav a{
+  font-size:13px; font-weight:600; text-decoration:none; color:var(--green);
+  padding:7px 11px; border-radius:999px; border:1px solid transparent;
+}
+.topbar nav a:hover{background:var(--cream); border-color:var(--line)}
+main{flex:1; width:100%; max-width:980px; margin:0 auto; padding:8px 18px 140px}
+.foot{font-size:12px; color:var(--muted); text-align:center; padding:0 16px 30px}
+
+.kicker{font-size:11px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:var(--red)}
+h1{font-family:var(--serif); font-size:clamp(30px,6vw,42px); line-height:1.08; margin:6px 0 6px}
+h2.sec{font-family:var(--serif); font-size:22px; margin:22px 0 8px; color:var(--green); display:flex; align-items:baseline; gap:8px}
+h2.sec small{font-family:var(--sans); font-weight:600; font-size:12px; color:var(--muted); margin-left:auto}
+.lead{color:var(--muted); font-size:14.5px; max-width:640px; margin:0 0 14px}
+
+/* поиск */
+.searchbox{position:relative; margin:0 0 14px}
+.searchbox input{
+  width:100%; font:inherit; font-size:15px; padding:11px 14px 11px 40px; border-radius:12px;
+  border:1px solid var(--line); background:var(--paper2); color:var(--ink); outline:none;
+}
+.searchbox input:focus{border-color:var(--green); box-shadow:0 0 0 3px rgba(62,92,58,.12)}
+.searchbox::before{content:"🔎"; position:absolute; left:12px; top:50%; transform:translateY(-50%); font-size:16px; opacity:.75}
+
+/* категории и чипсы */
+.catblock{margin-bottom:14px}
+.catblock h3{font-family:var(--serif); font-size:17px; margin:0 0 6px; color:#33492F; display:flex; gap:7px; align-items:baseline; flex-wrap:wrap}
+.catblock h3 .cnt{font-family:var(--sans); font-weight:600; font-size:11px; color:var(--muted); letter-spacing:.02em}
+.chips{display:flex; flex-wrap:wrap; gap:6px}
+.chip{
+  font:inherit; font-size:13px; font-weight:600; padding:7px 11px; border-radius:9px; cursor:pointer;
+  background:var(--paper2); border:1px solid var(--line); color:#5B5343; display:inline-flex; align-items:center; gap:5px;
+  transition:background .12s, border-color .12s, transform .06s;
+}
+.chip:active{transform:scale(.97)}
+.chip .em{font-size:15px}
+.chip.on{background:var(--green); border-color:var(--green); color:#FBF7EC}
+.chip.on::before{content:"✓"; font-weight:800; font-size:12px}
+.catblock.hidden{display:none}
+
+/* нижняя панель */
+.stickybar{
+  position:fixed; left:0; right:0; bottom:0; z-index:30;
+  background:rgba(251,245,230,.96); backdrop-filter:blur(6px); border-top:1px dashed #D8CAB0;
+}
+.stickyin{
+  max-width:980px; margin:0 auto; padding:10px 18px 12px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+}
+.selinfo{flex:1; min-width:180px; font-size:12.5px; color:var(--muted)}
+.selinfo b{color:var(--red); font-size:16px}
+.selnames{font-size:12px; color:#6C6350; margin-top:2px; max-height:34px; overflow:hidden}
+.btn{
+  font:inherit; font-weight:700; font-size:14px; border:none; border-radius:11px; padding:11px 16px;
+  background:var(--green); color:#FDFAF1; cursor:pointer; box-shadow:var(--shadow);
+}
+.btn:disabled{background:#B8B4A4; box-shadow:none; cursor:default}
+.btn.ghost{background:var(--paper2); color:var(--green); border:1px solid var(--line); box-shadow:none; font-weight:600}
+.btn.link{background:none; color:var(--red); box-shadow:none; padding:6px 4px; font-weight:600; text-decoration:underline; text-underline-offset:2px}
+.btn:active{transform:translateY(1px)}
+
+/* карточки рецептов */
+.toprow{display:flex; align-items:center; justify-content:space-between; margin:6px 0 2px}
+.back{display:inline-flex; width:34px; height:34px; border-radius:50%; align-items:center; justify-content:center;
+  background:var(--paper2); border:1px solid var(--line); text-decoration:none; color:var(--ink); font-size:15px}
+.pill{font-size:11px; font-weight:700; background:#E8EADB; color:var(--green); border-radius:999px; padding:5px 10px}
+.sub{font-size:13px; color:var(--muted); margin:0 0 12px}
+.note{
+  background:#F4E9D2; border:1px solid #E2D2B2; border-radius:12px; padding:10px 12px; font-size:13px; color:#6B5C42; margin:10px 0 14px;
+}
+.note b{color:#7A5A2A}
+
+.rcard{
+  display:flex; gap:12px; align-items:center; text-decoration:none; color:inherit;
+  background:var(--paper2); border:1px solid var(--line); border-radius:14px; padding:9px; margin-bottom:9px;
+  transition:box-shadow .15s, transform .1s;
+}
+.rcard:hover{box-shadow:var(--shadow); transform:translateY(-1px)}
+.rcard img{width:74px; height:56px; object-fit:cover; border-radius:10px; flex-shrink:0; border:1px solid var(--line)}
+.rcard .rinfo{flex:1; min-width:0}
+.rname{font-family:var(--serif); font-weight:700; font-size:17px; line-height:1.16}
+.rmeta{font-size:12px; color:var(--muted); margin-top:2px}
+.rmiss{font-size:11.5px; color:#8B6A3A; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.match{
+  flex-shrink:0; text-align:center; font-family:var(--serif); font-weight:700; font-size:17px; color:var(--green);
+  line-height:1.05; min-width:56px;
+}
+.match small{display:block; font-family:var(--sans); font-size:9.5px; font-weight:700; color:#9C937E; margin-top:2px}
+.match.approx{color:#9A7B3F}
+.rcard.approx{background:#FBF4E3}
+
+/* блок остатков */
+.remhead{display:flex; align-items:baseline; gap:8px; margin:20px 0 6px; font-family:var(--serif); font-weight:700; font-size:20px; color:var(--red)}
+.remhead small{font-family:var(--sans); font-size:11.5px; color:var(--muted); font-weight:600; margin-left:auto}
+.leftchips{display:flex; flex-wrap:wrap; gap:5px; margin-bottom:9px}
+.lchip{font-size:12px; font-weight:600; background:var(--paper2); border:1px solid var(--line); border-radius:8px; padding:5px 8px; color:#5B5343}
+.rems{display:flex; gap:9px; overflow-x:auto; padding-bottom:6px; -webkit-overflow-scrolling:touch}
+.rem{
+  flex:0 0 150px; text-decoration:none; color:inherit; background:var(--paper2); border:1px solid var(--line);
+  border-radius:13px; padding:8px;
+}
+.rem img{width:100%; height:76px; object-fit:cover; border-radius:8px; border:1px solid var(--line); display:block; margin-bottom:5px}
+.rem b{display:block; font-size:12.5px; line-height:1.2; font-weight:700}
+.rem small{display:block; font-size:11px; color:var(--muted); margin-top:3px}
+.rem .ok{color:var(--green); font-weight:700}
+
+/* карточка рецепта */
+.cover{position:relative; border-radius:18px; overflow:hidden; border:1px solid var(--line); box-shadow:var(--shadow); background:#EFE3CC}
+.cover img{display:block; width:100%; aspect-ratio:800/480; object-fit:cover}
+.dbody{padding:14px 2px 0}
+.dbody h1{font-size:clamp(26px,5vw,34px); margin:0 0 6px}
+.dmeta{display:flex; gap:6px; flex-wrap:wrap; margin:0 0 6px}
+.dtag{font-size:12px; font-weight:700; background:var(--paper2); border:1px solid var(--line); border-radius:8px; padding:5px 9px; color:#5B5343}
+.dtag.ok{background:var(--green-soft); border-color:#BFD0B4; color:#2F4A2B}
+.dtag.warn{background:#F7E6CE; border-color:#E3C9A3; color:#7A5A2A}
+.progress{height:6px; background:#E6DAC4; border-radius:99px; overflow:hidden; margin:8px 0 4px}
+.progress i{display:block; height:100%; background:var(--green); border-radius:99px}
+.cols{display:grid; grid-template-columns:1fr; gap:14px; margin-top:14px}
+@media(min-width:760px){.cols{grid-template-columns:1fr 1.35fr}}
+.panel{background:var(--paper2); border:1px solid var(--line); border-radius:16px; padding:14px 15px}
+.panel h2{font-family:var(--serif); font-size:19px; margin:0 0 8px; color:var(--green)}
+.ing{list-style:none; margin:0; padding:0}
+.ing li{display:flex; align-items:baseline; gap:7px; padding:4px 0; font-size:14px; border-bottom:1px dashed rgba(228,216,194,.8)}
+.ing li:last-child{border-bottom:none}
+.ing .mark{width:14px; color:var(--green); font-weight:800; flex-shrink:0}
+.ing li.miss .mark{color:var(--red)}
+.ing li.miss{color:#8B6A3A}
+.ing .qty{margin-left:auto; color:var(--muted); font-size:12.5px; white-space:nowrap; padding-left:8px}
+.ing .em{font-size:15px}
+.basics{font-size:12px; color:var(--muted); margin-top:8px}
+.steps{list-style:none; margin:0; padding:0; counter-reset:s}
+.steps li{counter-increment:s; position:relative; padding-left:28px; margin-bottom:10px; font-size:14.5px; line-height:1.45}
+.stimg{float:right;width:104px;height:68px;object-fit:cover;border-radius:8px;border:1px solid var(--line);margin:0 0 4px 10px;box-shadow:0 2px 6px rgba(90,70,35,.12)}
+.steps li::before{
+  content:counter(s); position:absolute; left:0; top:1px; width:20px; height:20px; border-radius:50%;
+  background:var(--red); color:#FBF7EC; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center;
+}
+.detail-actions{display:flex; gap:8px; flex-wrap:wrap; margin:16px 0 0}
+.about p, .about li{font-size:14.5px; color:#4A4437; max-width:720px}
+.about h2{font-family:var(--serif); font-size:22px; color:var(--green); margin:20px 0 6px}
+.empty{padding:30px 0; color:var(--muted)}
+@media(max-width:560px){
+  .rcard img{width:62px; height:50px}
+  .rname{font-size:15.5px}
+  .match{min-width:48px; font-size:15px}
+  .rem{flex:0 0 132px}
+  .stimg{width:86px;height:57px}
+  main{padding-bottom:170px}
+  .stickybar .btn{width:100%}
+  .stickyin{gap:8px}
+}
