@@ -32,7 +32,7 @@
     return { r, m, total, pct: total ? m / total : 0, missing };
   }
 
-  // ------- подбор рецептов: >70% выбранных продуктов -------
+  // ------- подбор рецептов: максимально использовать выбранные продукты -------
   function jac(A, B) {
     let inter = 0;
     for (const x of A) if (B.has(x)) inter++;
@@ -52,29 +52,31 @@
   }
 
   function pickRecipes() {
-    const all = DATA.recipes.filter((r) => r.kind === 'main').map(match).map((x) => ({ ...x, exact: x.total > 0 && x.pct > 0.70 }));
-    const exact = all.filter((x) => x.exact).sort((a, b) => b.pct - a.pct || b.m - a.m || a.r.time - b.r.time);
-    const near = all.filter((x) => !x.exact && x.pct > 0).sort((a, b) => b.pct - a.pct || b.m - a.m || a.r.time - b.r.time);
-    let out = exact.slice(0, 10);
-    if (out.length < 5) {
-      // добираем ближайшие, чтобы показать 5–10 карточек (честно помечаем)
-      for (const x of near) { if (out.length >= 5) break; out.push(x); }
-      out = diversify(out, 10);
-      // добить до 5, если разнообразие урезало список
-      for (const x of exact.concat(near)) {
-        if (out.length >= 5) break;
-        if (!out.some((y) => y.r.id === x.r.id)) out.push(x);
-      }
-    } else {
-      // разнообразим подборку по всему списку точных совпадений
-      const div = diversify(exact, 10);
-      for (const x of exact) {
-        if (div.length >= 5) break;
-        if (!div.some((y) => y.r.id === x.r.id)) div.push(x);
-      }
-      out = div;
+    const all = DATA.recipes.map(match).map((x) => ({ ...x, extra: x.r.ings.length - x.m }));
+
+    if (sel.size === 1) {
+      // один продукт: 10 блюд с ним — сначала основные, потом закуски; меньше всего докупать
+      const hit = all.filter((x) => x.m > 0).sort((a, b) =>
+        (a.r.kind === 'main' ? 0 : 1) - (b.r.kind === 'main' ? 0 : 1) ||
+        a.extra - b.extra || a.r.time - b.r.time || a.r.title.localeCompare(b.r.title, 'ru'));
+      return { list: hit.slice(0, 10) };
     }
-    return { exactCount: exact.length, list: out.slice(0, 10) };
+
+    const byScore = (a, b) => b.m - a.m || a.extra - b.extra || a.r.time - b.r.time || a.r.title.localeCompare(b.r.title, 'ru');
+    const mains = all.filter((x) => x.r.kind === 'main' && x.m > 0).sort(byScore);
+    const base = mains.length ? mains : all.filter((x) => x.r.kind === 'main').sort((a, b) => a.extra - b.extra || a.r.time - b.r.time);
+    // берём лучше всего подходящие, но не даём списку состоять из почти одинаковых блюд
+    const picked = [], sets = [];
+    for (const x of base) {
+      if (picked.length >= 10) break;
+      const st = new Set(x.r.ings.map((i) => i.id));
+      if (sets.every((t) => jac(st, t) < 0.86)) { picked.push(x); sets.push(st); }
+    }
+    for (const x of base) {
+      if (picked.length >= 10) break;
+      if (!picked.some((y) => y.r.id === x.r.id)) picked.push(x);
+    }
+    return { list: picked };
   }
 
   // ------- салаты и закуски из остатков -------
@@ -126,7 +128,7 @@
     app.innerHTML = `
       <div class="kicker">Мой холодильник</div>
       <h1>Что у нас есть?</h1>
-      <p class="lead">Отметьте продукты — найдём 5–10 рецептов, в которых больше 70% ваших продуктов. А из того, что останется, предложим салаты и закуски.</p>
+      <p class="lead">Отметьте продукты (можно даже один) — подберём 10 рецептов, которые максимально их используют. Знаком + покажем, что нужно докупить. А из оставшихся продуктов предложим салаты и закуски.</p>
       <div class="searchbox"><input id="search" type="search" placeholder="Найти продукт…" value="${esc(q)}" autocomplete="off"></div>
       <div id="cats">${catalogHtml()}</div>
       <p class="basics" style="margin-top:10px">Соль, перец, сахар и воду считаем всегда имеющимися на кухне — отмечать их не нужно.</p>
@@ -164,9 +166,6 @@
   }
 
   // ================== РЕЗУЛЬТАТЫ ==================
-  function matchBlock(x, approx) {
-    return `<div class="match${approx ? ' approx' : ''}">${x.m}/${x.total}<small>${Math.round(x.pct * 100)}%${approx ? ' · ближайший' : ''}</small></div>`;
-  }
 
   function remCard(x, leftSize) {
     const missingNames = x.r.ings.filter((i) => !sel.has(i.id) && !leftSetGlobal.has(i.id)).map((i) => i.name);
@@ -174,7 +173,7 @@
       <img src="${x.r.img}" alt="" loading="lazy">
       <b>${esc(x.r.title)}</b>
       <small>${x.r.time} мин · <span class="ok">${x.cov} из ${leftSize} ${plural(leftSize, 'остатка', 'остатков', 'остатков')}</span></small>
-      ${missingNames.length ? `<small>докупить: ${esc(missingNames.slice(0, 3).join(', '))}${missingNames.length > 3 ? '…' : ''}</small>` : ''}
+      ${missingNames.length ? `<small>+ ${esc(missingNames.slice(0, 3).join(', + '))}${missingNames.length > 3 ? '…' : ''}</small>` : ''}
     </a>`;
   }
   let leftSetGlobal = new Set();
@@ -187,26 +186,25 @@
         <a class="btn" href="#/" style="display:inline-block;text-decoration:none">Выбрать продукты</a>`;
       return;
     }
-    const { exactCount, list } = pickRecipes();
+    const { list } = pickRecipes();
     const best = list[0];
+    const single = sel.size === 1;
+    const singleName = single ? [...sel].map((id) => { for (const c of DATA.products) for (const p of c.items) if (p.id === id) return p.name; return id; })[0] : '';
+
     let html = `<div class="toprow"><a class="back" href="#/" title="Изменить продукты">←</a><span class="pill">${nProducts(sel.size)} · ${list.length} ${plural(list.length, 'рецепт', 'рецепта', 'рецептов')}</span></div>
       <div class="kicker">Подбор</div>
       <h1>Вот что можно приготовить</h1>
-      <p class="sub">В каждом точном рецепте — больше 70% ваших продуктов.</p>`;
-
-    if (exactCount < 5) {
-      html += `<div class="note">Точных рецептов (≥ 70% ваших продуктов) — <b>${exactCount}</b>. Показаны ближайшие подходящие, ниже порога: смотрите процент в карточке. Чем меньше и «дружнее» набор, тем больше точных совпадений.</div>`;
-    }
+      <p class="sub">${single ? `Выбран продукт «${esc(singleName)}». Вот 10 блюд с ним — от самых простых. ` : '10 блюд, которые максимально используют ваши продукты. '}Знак <b>+</b> — то, что нужно докупить.</p>`;
 
     for (const x of list) {
       const miss = x.missing.map((i) => i.name);
-      html += `<a class="rcard${x.exact ? '' : ' approx'}" href="#/recipe/${x.r.id}">
+      html += `<a class="rcard" href="#/recipe/${x.r.id}">
         <img src="${x.r.img}" alt="" loading="lazy">
         <div class="rinfo">
           <div class="rname">${esc(x.r.title)}</div>
-          <div class="rmeta">${x.r.time} мин · ${x.r.serv} ${plural(x.r.serv, 'порция', 'порции', 'порций')}${miss.length ? ' · докупить: ' + esc(miss.slice(0, 4).join(', ')) + (miss.length > 4 ? '…' : '') : ''}</div>
+          <div class="rmeta">${x.r.time} мин · ${x.r.serv} ${plural(x.r.serv, 'порция', 'порции', 'порций')}${miss.length ? ' · + ' + esc(miss.slice(0, 4).join(', ')) + (miss.length > 4 ? '…' : '') : ''}</div>
         </div>
-        ${matchBlock(x, !x.exact)}
+        <div class="match">${x.m}/${x.total}<small>${x.total === 1 ? 'ваш продукт' : 'ваших продуктов'}</small></div>
       </a>`;
     }
 
@@ -225,6 +223,8 @@
       } else {
         html += '<p class="lead">Из этих остатков простых закусок не нашлось — но они отлично пойдут к любому блюду.</p>';
       }
+    } else if (single) {
+      html += `<div class="note">Показаны 10 блюд с выбранным продуктом. Откройте любое — ингредиенты, которых нет дома, отмечены знаком +, их можно докупить.</div>`;
     } else {
       html += `<div class="note">Лучший рецепт использует все выбранные продукты — ничего не остаётся 🎉</div>`;
     }
@@ -252,10 +252,10 @@
         <div class="dmeta">
           <span class="dtag">⏱ ${r.time} мин</span>
           <span class="dtag">🍽 ${r.serv} ${plural(r.serv, 'порция', 'порции', 'порций')}</span>
-          ${hasSel ? `<span class="dtag ${x.pct > 0.70 ? 'ok' : 'warn'}">${x.pct > 0.70 ? '✓' : '≈'} ${x.m} из ${x.total} продуктов · ${pct}%</span>` : ''}
+          ${hasSel ? `<span class="dtag ok">✓ ${x.m} из ${x.total} ваших продуктов</span>` : ''}
         </div>
         ${hasSel ? `<div class="progress"><i style="width:${Math.min(100, pct)}%"></i></div>` : ''}
-        ${hasSel && x.missing.length ? `<div class="note">Докупить: <b>${esc(x.missing.map((i) => i.name).join(', '))}</b></div>` : ''}
+        ${hasSel && x.missing.length ? `<div class="note">Докупить (отмечено знаком +): <b>${esc(x.missing.map((i) => i.name).join(', '))}</b></div>` : ''}
         <div class="cols">
           <div class="panel">
             <h2>Ингредиенты</h2>
@@ -263,7 +263,7 @@
               const have = !hasSel || sel.has(i.id);
               return `<li class="${have ? '' : 'miss'}"><span class="mark">${hasSel ? (have ? '✓' : '+') : '•'}</span><span class="em">${i.emoji}</span><span>${esc(i.name)}</span><span class="qty">${esc(i.qty)}</span></li>`;
             }).join('')}</ul>
-            <p class="basics">Соль, перец, сахар и вода — по вкусу.</p>
+            <p class="basics">Соль, перец, сахар и вода — по вкусу.${hasSel && x.missing.length ? ' Знак + — продукт можно докупить и приготовить блюдо.' : ''}</p>
           </div>
           <div class="panel">
             <h2>Приготовление</h2>
@@ -306,13 +306,15 @@
       <div class="about">
         <p>Приложение помогает приготовить что-то из продуктов, которые уже есть дома.</p>
         <h2>1. Отметьте продукты</h2>
-        <p>Обычные продукты из магазина: молочные, мясо и птица, рыба, мучные изделия, масло, овощи и зелень, фрукты, крупы, яйца, консервы, соусы. Соль, перец, сахар и воду считаем всегда имеющимися. Никакой экзотики.</p>
-        <h2>2. Получите 5–10 рецептов</h2>
-        <p>Показываем блюда, в которых больше 70% выбранных вами продуктов. У каждого рецепта — рисунок, список продуктов с количеством и пошаговая инструкция. Если точных совпадений меньше пяти, добавляем ближайшие и честно помечаем их процент.</p>
-        <h2>3. Используйте остатки</h2>
-        <p>Продукты, которые не вошли в выбранный рецепт, — это «остатки». Из них подбираем до 10 салатов и закусок, чтобы максимально всё использовать.</p>
+        <p>Обычные продукты из магазина: молочные, мясо и птица, рыба, мучные изделия, масло, овощи и зелень, фрукты, ягоды, крупы, яйца, консервы, соусы. Соль, перец, сахар и воду считаем всегда имеющимися. Никакой экзотики.</p>
+        <h2>2. Получите 10 рецептов</h2>
+        <p>Показываем 10 блюд, которые максимально используют ваши продукты: сначала те, что используют больше выбранного и требуют меньше докупать. У каждого рецепта — фото, список продуктов и пошаговая инструкция с картинками. Знаком <b>+</b> отмечено, что нужно докупить.</p>
+        <h2>3. Можно выбрать даже один продукт</h2>
+        <p>Например, только креветки — покажем 10 блюд с ними и подскажем, что добавить (знак +), чтобы приготовить.</p>
+        <h2>4. Используйте остатки</h2>
+        <p>Продукты, которые не вошли в лучшее блюдо, — это «остатки». Из них подбираем до 10 салатов и закусок, чтобы максимально всё использовать.</p>
         <h2>Подбор</h2>
-        <p>Совпадение = сколько ваших продуктов входит в рецепт, делённое на число выбранных. «Докупить» — продукты рецепта, которых нет в вашем списке.</p>
+        <p>Сначала — блюда, где больше всего ваших продуктов; при равенстве — те, для которых меньше докупать. Порога в 70% больше нет: подборка всегда из 10 рецептов.</p>
         <h2>Данные</h2>
         <p>В приложении ${DATA.recipes.length} рецептов и закусок (из них ${DATA.recipes.filter((r) => r.kind === 'snack').length} салатов и закусок) и ${DATA.products.reduce((s, c) => s + c.items.length, 0)} продуктов. Фото блюд и действий — настоящие, из открытых источников в интернете; у каждого шага — подсказка-картинка, как резать, жарить или варить. Всё работает локально, без интернета; выбор продуктов сохраняется в браузере.</p>
       </div>`;
